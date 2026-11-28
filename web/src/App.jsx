@@ -15,7 +15,14 @@ import { useStepper } from "./useStepper.js";
 import { keyAction } from "./presenterKeys.js";
 import ShelfLink from "./components/ShelfLink.jsx";
 import VerifyMark from "./components/VerifyMark.jsx";
+import ModeModal from "./mode-modal/ModeModal.jsx";
 
+// The Real-or-mock modal's lines (it replaced the simulation banner). This studio is always Mock (the server's /api/info hard-codes source "mock" and refuses Real),
+// so the modal gets the fixed mode and no switch; the hosted copy has its own Mock line, chosen once /api/health says "mock-only".
+const MODE_LINES = {
+  mock: "Mock mode: a local authoring tool over a local store. Simulate walks the arrows in order; no tenant, no outbound network request",
+  hosted: "Hosted mock: sample data only, nothing leaves this server",
+};
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Version for the TopMenu About button: read once from the lab root package.json (same source the server's /api/health uses).
 const LAB_VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version || null; } catch { return null; } })();
@@ -230,7 +237,7 @@ export default function App() {
 
   const problems = useMemo(() => (diagram ? validateDiagram(diagram) : []), [diagram]);
   const caps = useMemo(() => (diagram ? captions(diagram) : []), [diagram]);
-  // Standard app shell (UI patterns section 1): the shell bar first, then <main> with the banner as its first child.
+  // Standard app shell (UI patterns section 1): the shell bar first, then <main>.
   const shellBar = (
     <header className="shell-bar">
       <span className="shell-brand">
@@ -257,9 +264,9 @@ export default function App() {
       </TopMenu>
     </header>
   );
-  // Shown in every run (UI patterns section 2): the hosted text in the hosted mock, the local Mock text otherwise. Real is never available here.
-  const banner = <p className="banner" role="note" data-testid="mock-banner">{mockOnly ? "Hosted mock: sample data only, nothing leaves this server" : "Mock mode: a local authoring tool over a local store. Simulate walks the arrows in order; no tenant, no outbound network request"}</p>;
-  if (!diagram) return <>{shellBar}<main id="main" className="page">{banner}<p role="status">{msg.text || "Loading…"}</p></main></>;
+  // The Real-or-mock modal (UI patterns section 2, amended 2026-11-28): the fixed mode, the hosted line when health says mock-only.
+  const modeModal = <ModeModal mode="mock" lines={{ mock: mockOnly ? MODE_LINES.hosted : MODE_LINES.mock }} storageKey="dpl-mode" />;
+  if (!diagram) return <>{shellBar}<main id="main" className="page"><p role="status">{msg.text || "Loading…"}</p></main>{modeModal}</>;
   const selNode = sel.node && diagram.nodes.find((n) => n.id === sel.node);
   const selEdge = Number.isInteger(sel.edge) ? diagram.edges[sel.edge] : null;
   const playing = st.step >= 0 && !st.paused;
@@ -273,7 +280,6 @@ export default function App() {
     <>
       {shellBar}
       <main id="main" className="page">
-        {banner}
         <label className="picker-row">
           <span className="picker-label">Choose a diagram</span>{" "}
           <select className="picker" aria-label="Diagram" value={diagram.id} onChange={(e) => { pick(e.target.value); if (present) e.target.blur(); }} data-testid="picker">
@@ -423,6 +429,7 @@ export default function App() {
         <ProvePanel diagramId={diagram.id} />
       </main>
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={talkSteps} />
+      {modeModal}
     </>
   );
 }
