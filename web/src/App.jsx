@@ -18,7 +18,7 @@ import VerifyMark from "./components/VerifyMark.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
 
 // The Real-or-mock modal's lines (it replaced the simulation banner). This studio is always Mock (the server's /api/info hard-codes source "mock" and refuses Real),
-// so the modal gets the fixed mode and no switch; the hosted copy has its own Mock line, chosen once /api/health says "mock-only".
+// so the modal gets the fixed mode and no switch; the hosted copy has its own Mock line, chosen once /api/health says "mock-only", so the modal waits for /api/health (mode null, nothing shown, until it answers) rather than show the local line on a hosted copy.
 const MODE_LINES = {
   mock: "Mock mode: a local authoring tool over a local store. Simulate walks the arrows in order; no tenant, no outbound network request",
   hosted: "Hosted mock: sample data only, nothing leaves this server",
@@ -39,6 +39,7 @@ export default function App() {
   const setDiagram = useCallback((next) => setHist((h) => (typeof next === "function" ? H.edit(h, next(h.present)) : H.createHistory(next))), []);
   const [saved, setSaved] = useState(null); // last loaded or saved copy: Reset restores its layout, dirty compares to it
   const [builtin, setBuiltin] = useState(true);
+  const [healthKnown, setHealthKnown] = useState(false);
   const [mockOnly, setMockOnly] = useState(false); // hosted mock: sample data only, saving and importing are refused by the server
   const [modeInfo, setModeInfo] = useState(null);
   useEffect(() => { api.getInfo().then((r) => r.ok && setModeInfo(r.data)).catch(() => {}); }, []);
@@ -66,7 +67,7 @@ export default function App() {
   const total = diagram ? diagram.edges.length : 0;
   const [st, dispatch] = useStepper(total);
 
-  useEffect(() => { api.getHealth().then((r) => { if (r.ok && r.data.mode === "mock-only") setMockOnly(true); }); }, []);
+  useEffect(() => { api.getHealth().then((r) => { if (r.ok) { if (r.data.mode === "mock-only") setMockOnly(true); setHealthKnown(true); } }); }, []);
   const say = (kind, text) => setMsg({ kind, text });
   const refresh = useCallback(async () => {
     const r = await api.listDiagrams();
@@ -265,7 +266,7 @@ export default function App() {
     </header>
   );
   // The Real-or-mock modal (UI patterns section 2, amended 2026-11-28): the fixed mode, the hosted line when health says mock-only.
-  const modeModal = <ModeModal mode="mock" lines={{ mock: mockOnly ? MODE_LINES.hosted : MODE_LINES.mock }} storageKey="dpl-mode" />;
+  const modeModal = <ModeModal mode={healthKnown ? "mock" : null} lines={{ mock: mockOnly ? MODE_LINES.hosted : MODE_LINES.mock }} storageKey="dpl-mode" />;
   if (!diagram) return <>{shellBar}<main id="main" className="page"><p role="status">{msg.text || "Loading…"}</p></main>{modeModal}</>;
   const selNode = sel.node && diagram.nodes.find((n) => n.id === sel.node);
   const selEdge = Number.isInteger(sel.edge) ? diagram.edges[sel.edge] : null;

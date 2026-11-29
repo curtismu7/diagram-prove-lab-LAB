@@ -19,6 +19,10 @@ function mockApi() {
   });
 }
 beforeEach(mockApi);
+// The modal owns the keyboard while it is open, so tests start with its "seen" flag set; the tests that look at the modal call openModal() first.
+const SEEN = "dpl-mode-seen-mock";
+beforeEach(() => { sessionStorage.setItem(SEEN, "1"); });
+const openModal = () => sessionStorage.removeItem(SEEN);
 afterEach(() => vi.useRealTimers());
 
 describe("toFlow", () => {
@@ -51,6 +55,7 @@ describe("toFlow", () => {
 
 describe("App", () => {
   it("opens on the MOCK modal with the hosted-mock line and hides save and import when health says mock-only", async () => {
+    openModal();
     const base = globalThis.fetch;
     globalThis.fetch = vi.fn(async (url, o) => String(url).endsWith("api/health")
       ? { ok: true, status: 200, json: async () => ({ mode: "mock-only" }) } : base(url, o));
@@ -67,9 +72,10 @@ describe("App", () => {
   });
 
   it("opens on the local MOCK modal in a normal local run (not hosted), has no banner, keeps Save and Import, and Got it closes it for the session", async () => {
+    openModal();
     const { unmount } = render(<App />);
     await screen.findByTestId("picker");
-    const modal = screen.getByTestId("mode-modal");
+    const modal = await screen.findByTestId("mode-modal");
     expect(modal).toHaveTextContent("MOCK");
     expect(modal).toHaveTextContent("Mock mode: a local authoring tool over a local store. Simulate walks the arrows in order; no tenant, no outbound network request");
     expect(modal).not.toHaveTextContent("Hosted mock");
@@ -87,15 +93,23 @@ describe("App", () => {
     expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
 
-  it("the modal also covers the page while the first diagram is still loading, and stays MOCK: Real is never reached here", async () => {
-    globalThis.fetch = vi.fn(() => new Promise(() => {}));
+  it("no modal while /api/health has not answered (it could be the hosted copy, which has its own line); it is MOCK once it does: Real is never reached here", async () => {
+    openModal();
+    let release; const held = new Promise((r) => { release = r; });
+    const base = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url, o) => (String(url).endsWith("api/health") ? held.then(() => ({ ok: true, status: 200, json: async () => ({ mode: "local" }) })) : base(url, o)));
     render(<App />);
-    expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
-    expect(screen.getByTestId("mode-modal")).toHaveTextContent("a local authoring tool over a local store");
-    expect(screen.queryByTestId("picker")).toBeNull();
+    await screen.findByTestId("picker");
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    release();
+    const modal = await screen.findByTestId("mode-modal");
+    expect(modal).toHaveAttribute("data-mode", "mock");
+    expect(modal).toHaveTextContent("a local authoring tool over a local store");
   });
 
   it("shell bar first: brand, Mock badge, current page pill and the TopMenu in header.shell-bar, then <main>; the hosted modal is not part of either", async () => {
+    openModal();
     const base = globalThis.fetch;
     globalThis.fetch = vi.fn(async (url, o) => String(url).endsWith("api/health")
       ? { ok: true, status: 200, json: async () => ({ mode: "mock-only" }) } : base(url, o));
@@ -133,7 +147,8 @@ describe("App", () => {
       ? { ok: true, status: 200, json: async () => ({ mode: "mock-only" }) } : base(url, o));
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<App />);
-    await screen.findByText("Hosted mock: sample data only, nothing leaves this server"); // the hosted text replaces the local one once health says mock-only
+    await screen.findByTestId("picker");
+    await waitFor(() => expect(screen.queryByTestId("save")).toBeNull()); // Save goes once health says mock-only
     await user.click(screen.getByTestId("edit-toggle"));
     await user.click(screen.getByTestId("add-box"));
     expect(screen.queryByText(/unsaved changes/)).toBeNull();
