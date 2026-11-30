@@ -43,7 +43,15 @@ try {
   const pos = async (id) => { const b = await T(`node-${id}`).boundingBox(); const [sx, sy] = await page.evaluate(() => [window.scrollX, window.scrollY]); return b && [Math.round(b.x + sx), Math.round(b.y + sy)]; };
 
   await page.goto(base);
+  // The Real-or-mock modal covers a fresh session: MOCK with the local line, no banner; Got it closes it and a reload in the same session does not bring it back.
+  await T('mode-modal').waitFor();
+  check((await T('mode-modal').getAttribute('data-mode')) === 'mock' && (await T('mode-modal').innerText()).includes('MOCK') && (await T('mode-modal').innerText()).includes('a local authoring tool over a local store') && (await T('mock-banner').count()) === 0, 'the page opens on the MOCK modal and has no banner');
+  check(await page.evaluate(() => { const r = document.querySelector('[data-testid="mode-modal"]').getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - innerWidth / 2) < 2 && r.left >= 0 && r.right <= innerWidth; }), 'the modal is centred and fits the viewport');
+  await T('mode-modal-ok').click();
+  check((await T('mode-modal').count()) === 0, 'Got it closes the modal');
+  await page.reload();
   await T('canvas').waitFor();
+  check((await T('mode-modal').count()) === 0 && (await T('mock-banner').count()) === 0, 'a reload in the same session shows neither the modal nor a banner');
   await page.getByTestId('node-user').waitFor();
   check(await page.locator('[data-testid^="node-"]').count() === 4, 'first sample shows its 4 boxes');
   await page.screenshot({ path: path.join(shots, '1-loaded.png') });
@@ -152,7 +160,7 @@ try {
   await T('save-copy').click(); await page.getByText('Saved as token-exchange-copy-2.').waitFor();
   const titles = await T('picker').locator('option').allInnerTexts();
   check(titles.filter((t) => t.includes('Token exchange (RFC 8693) (copy')).length === 2 && new Set(titles).size === titles.length, 'two copies get different ids and different titles');
-  await ctx.newPage().then(async (p2) => { await p2.emulateMedia({ reducedMotion: 'reduce' }); await p2.goto(`${base}/?d=mcp-step-up`); await p2.getByTestId('simulate').click(); await p2.waitForSelector('.edge--now .react-flow__edge-path');
+  await ctx.newPage().then(async (p2) => { await p2.addInitScript(() => { try { sessionStorage.setItem('dpl-mode-seen-mock', '1'); sessionStorage.setItem('dpl-mode-seen-real', '1'); } catch { /* blocked */ } }); await p2.emulateMedia({ reducedMotion: 'reduce' }); await p2.goto(`${base}/?d=mcp-step-up`); await p2.getByTestId('simulate').click(); await p2.waitForSelector('.edge--now .react-flow__edge-path');
     const anim = await p2.evaluate(() => getComputedStyle(document.querySelector('.edge--now .react-flow__edge-path')).animationName);
     check(anim === 'none', `reduced motion stops the dash animation (animation-name: ${anim})`);
     check(await p2.getByRole('heading', { name: /MCP tool call held/ }).isVisible(), 'deep link ?d=<id> opens that diagram'); await p2.close(); });

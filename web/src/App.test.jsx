@@ -19,6 +19,10 @@ function mockApi() {
   });
 }
 beforeEach(mockApi);
+// The modal owns the keyboard while it is open, so tests start with its "seen" flag set; the tests that look at the modal call openModal() first.
+const SEEN = "dpl-mode-seen-mock";
+beforeEach(() => { sessionStorage.setItem(SEEN, "1"); });
+const openModal = () => sessionStorage.removeItem(SEEN);
 afterEach(() => vi.useRealTimers());
 
 describe("toFlow", () => {
@@ -50,38 +54,67 @@ describe("toFlow", () => {
 });
 
 describe("App", () => {
-  it("shows the hosted-mock banner and hides save and import when health says mock-only", async () => {
+  it("opens on the MOCK modal with the hosted-mock line and hides save and import when health says mock-only", async () => {
+    openModal();
     const base = globalThis.fetch;
     globalThis.fetch = vi.fn(async (url, o) => String(url).endsWith("api/health")
       ? { ok: true, status: 200, json: async () => ({ mode: "mock-only" }) } : base(url, o));
     render(<App />);
-    expect(await screen.findByText("Hosted mock: sample data only, nothing leaves this server")).toBe(screen.getByTestId("mock-banner"));
+    await waitFor(() => expect(screen.getByTestId("mode-modal")).toHaveTextContent("Hosted mock: sample data only, nothing leaves this server"));
+    expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
+    expect(screen.getByTestId("mode-modal")).toHaveTextContent("MOCK");
+    expect(screen.getByTestId("mode-modal")).not.toHaveTextContent("local authoring tool");
+    expect(screen.queryByTestId("mock-banner")).toBeNull();
+    await screen.findByTestId("picker");
     expect(screen.queryByTestId("save")).toBeNull();
     expect(screen.queryByTestId("save-copy")).toBeNull();
     expect(screen.queryByTestId("import")).toBeNull();
   });
 
-  it("shows the local Mock banner as main's first child in a normal local run (not hosted), and keeps Save and Import", async () => {
-    render(<App />);
+  it("opens on the local MOCK modal in a normal local run (not hosted), has no banner, keeps Save and Import, and Got it closes it for the session", async () => {
+    openModal();
+    const { unmount } = render(<App />);
     await screen.findByTestId("picker");
-    const banner = screen.getByTestId("mock-banner");
-    expect(banner).toHaveTextContent("Mock mode: a local authoring tool over a local store. Simulate walks the arrows in order; no tenant, no outbound network request");
-    expect(banner).not.toHaveTextContent("Hosted mock");
-    expect(banner).toHaveClass("banner");
-    expect(banner).toHaveAttribute("role", "note");
-    expect(banner).not.toHaveAttribute("data-state");
-    expect(document.querySelector("main").firstElementChild).toBe(banner);
+    const modal = await screen.findByTestId("mode-modal");
+    expect(modal).toHaveTextContent("MOCK");
+    expect(modal).toHaveTextContent("Mock mode: a local authoring tool over a local store. Simulate walks the arrows in order; no tenant, no outbound network request");
+    expect(modal).not.toHaveTextContent("Hosted mock");
+    expect(modal).toHaveAttribute("data-mode", "mock");
+    expect(screen.queryByTestId("mock-banner")).toBeNull();
+    expect(document.querySelector(".banner")).toBeNull();
     expect(document.querySelector("header.shell-bar").nextElementSibling.tagName).toBe("MAIN");
     expect(screen.getByTestId("save")).toBeInTheDocument();
     expect(screen.getByTestId("import")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByTestId("mode-modal-ok"));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    unmount();
+    render(<App />);
+    await screen.findByTestId("picker");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
 
-  it("shell bar first: brand, Mock badge, current page pill and the TopMenu in header.shell-bar; the banner opens <main>", async () => {
+  it("no modal while /api/health has not answered (it could be the hosted copy, which has its own line); it is MOCK once it does: Real is never reached here", async () => {
+    openModal();
+    let release; const held = new Promise((r) => { release = r; });
+    const base = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url, o) => (String(url).endsWith("api/health") ? held.then(() => ({ ok: true, status: 200, json: async () => ({ mode: "local" }) })) : base(url, o)));
+    render(<App />);
+    await screen.findByTestId("picker");
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+    release();
+    const modal = await screen.findByTestId("mode-modal");
+    expect(modal).toHaveAttribute("data-mode", "mock");
+    expect(modal).toHaveTextContent("a local authoring tool over a local store");
+  });
+
+  it("shell bar first: brand, Mock badge, current page pill and the TopMenu in header.shell-bar, then <main>; the hosted modal is not part of either", async () => {
+    openModal();
     const base = globalThis.fetch;
     globalThis.fetch = vi.fn(async (url, o) => String(url).endsWith("api/health")
       ? { ok: true, status: 200, json: async () => ({ mode: "mock-only" }) } : base(url, o));
     render(<App />);
-    await screen.findByText("Hosted mock: sample data only, nothing leaves this server"); // the hosted text replaces the local one once health says mock-only
+    await waitFor(() => expect(screen.getByTestId("mode-modal")).toHaveTextContent("Hosted mock: sample data only, nothing leaves this server")); // the hosted text replaces the local one once health says mock-only
     const bar = document.querySelector("header.shell-bar");
     expect(bar).not.toBeNull();
     expect(document.body.firstElementChild.firstElementChild).toBe(bar); // the bar comes before everything else
@@ -90,8 +123,7 @@ describe("App", () => {
     expect(within(bar).getByTestId("mode-badge")).toHaveTextContent("Mock");
     expect(bar.querySelector('.shell-nav a[aria-current="page"]')).toHaveTextContent("Diagram studio");
     expect(within(bar).getByTestId("top-menu")).toHaveClass("shell-right");
-    expect(document.querySelector("main").firstElementChild).toBe(screen.getByTestId("mock-banner"));
-    expect(screen.getByTestId("mock-banner")).toHaveClass("banner");
+    expect(document.querySelector("main").contains(screen.getByTestId("mode-modal"))).toBe(false);
     expect(document.querySelectorAll("h1")).toHaveLength(1);
     expect(bar.contains(screen.getByTestId("picker"))).toBe(false);
   });
@@ -115,7 +147,8 @@ describe("App", () => {
       ? { ok: true, status: 200, json: async () => ({ mode: "mock-only" }) } : base(url, o));
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<App />);
-    await screen.findByText("Hosted mock: sample data only, nothing leaves this server"); // the hosted text replaces the local one once health says mock-only
+    await screen.findByTestId("picker");
+    await waitFor(() => expect(screen.queryByTestId("save")).toBeNull()); // Save goes once health says mock-only
     await user.click(screen.getByTestId("edit-toggle"));
     await user.click(screen.getByTestId("add-box"));
     expect(screen.queryByText(/unsaved changes/)).toBeNull();

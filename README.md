@@ -128,7 +128,7 @@ All text is shown as plain text, never as HTML.
 ## Hosting the mock
 
 A hosted copy is read-only sample data: `MOCK_ONLY=1` refuses every API write with 403 `mock_only`, hides Save, Save a copy, Import and Delete,
-shows a banner, and keeps its working files in a throwaway temp directory. Defaults stay loopback-only; a cluster copy opts in explicitly:
+opens on a MOCK modal that says "Hosted mock", and keeps its working files in a throwaway temp directory. Defaults stay loopback-only; a cluster copy opts in explicitly:
 
 | Variable | Value | Why |
 | --- | --- | --- |
