@@ -5,9 +5,9 @@ import { SAMPLES } from "@diagram-prove-lab/core";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-// The header's Mock/Real control now lives in the shared TopMenu (a select, data-testid="mode-select").
-describe("mode select in the TopMenu (rule 19)", () => {
-  it("mock only: Mock is selected and Real is disabled with the reason", async () => {
+// The header's Mock/Real control lives in the shared TopMenu (mode-mock/mode-real segmented buttons).
+describe("mode control in the TopMenu (rule 19)", () => {
+  it("mock only: Mock is pressed and Real is disabled with the reason", async () => {
     globalThis.fetch = vi.fn(async (url) => {
       const ok = (data) => ({ ok: true, status: 200, json: async () => data });
       if (String(url).endsWith("api/info")) return ok({ mode: "local", hosted: false, source: "mock", realAvailable: false });
@@ -19,10 +19,9 @@ describe("mode select in the TopMenu (rule 19)", () => {
     });
     render(<App />);
     await screen.findByTestId("picker");
-    const mode = screen.getByTestId("mode-select");
-    expect(mode).toHaveValue("mock");
-    const real = mode.querySelector('option[value="real"]');
-    expect(real).toBeDisabled();
+    expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
+    const real = screen.getByTestId("mode-real");
+    expect(real).toHaveAttribute("aria-disabled", "true");
     expect(real.getAttribute("title")).toMatch(/local authoring tool/i);
   });
 
@@ -42,11 +41,10 @@ describe("mode select in the TopMenu (rule 19)", () => {
     });
     render(<App />);
     await screen.findByTestId("picker");
-    // Mock-only app: Real is disabled, so the mode stays mock and no refusal round-trip changes it.
-    const mode = screen.getByTestId("mode-select");
-    expect(mode.querySelector('option[value="real"]')).toBeDisabled();
-    fireEvent.change(mode, { target: { value: "real" } });
+    // Mock-only app: Real is aria-disabled, so the mode stays mock and no refusal round-trip changes it.
+    expect(screen.getByTestId("mode-real")).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByTestId("mode-real"));
     await new Promise((r) => setTimeout(r, 20));
-    expect(screen.getByTestId("mode-select")).toHaveValue("mock");
+    expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
   });
 });
