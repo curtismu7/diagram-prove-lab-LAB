@@ -12,6 +12,14 @@ import { chromium } from 'playwright';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Theme moved from a <select> into the header: View menu, or the Menu sheet on a phone. Open, pick, close.
+async function setTheme(page, value) {
+  const wide = await page.getByTestId('view-menu').isVisible();
+  const opener = page.getByTestId(wide ? 'view-menu' : 'menu-button');
+  await opener.click();
+  await page.getByTestId(`${wide ? 'view' : 'sheet'}-theme-${value}`).click();
+  await opener.click();
+}
 let failures = 0;
 const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${what}`); if (!ok) failures++; };
 
@@ -241,10 +249,10 @@ try {
   const [stepDl] = await Promise.all([page.waitForEvent('download'), T('export-svg').click()]);
   const stepSvg = fs.readFileSync(await stepDl.path(), 'utf8');
   check((stepSvg.match(/marker-end="url\(#ahh\)"/g) || []).length === 1 && stepSvg.includes('opacity="0.35"'), 'exporting mid-walkthrough highlights exactly the focused arrow and fades later ones');
-  await T('theme-select').selectOption('dark');
+  await setTheme(page, 'dark');
   const [darkDl] = await Promise.all([page.waitForEvent('download'), T('export-svg').click()]);
   check(fs.readFileSync(await darkDl.path(), 'utf8').includes('fill="#12161d"'), 'dark theme exports a dark page');
-  await T('theme-select').selectOption('auto'); await T('reset').click();
+  await setTheme(page, 'auto'); await T('reset').click();
   await page.screenshot({ path: path.join(shots, '5-exports-page.png') });
   fs.writeFileSync(path.join(shots, 'mcp-step-up.png'), png); fs.writeFileSync(path.join(shots, 'mcp-step-up.svg'), svgText);
   // Step and story editor: edit a copy's steps, save, reload, and see them (with story link) on the step cards.
@@ -365,7 +373,7 @@ try {
   await filePage.close();
   // Dark mode, small screen: no horizontal scroll.
   await T('picker').selectOption('mcp-step-up');
-  await T('theme-select').selectOption('dark');
+  await setTheme(page, 'dark');
   check(await page.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'dark theme applies');
   await page.setViewportSize({ width: 390, height: 800 });
   check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal page scroll at phone width');
