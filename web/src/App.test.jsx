@@ -54,6 +54,24 @@ describe("toFlow", () => {
 });
 
 describe("App", () => {
+  it("resets playback when opening a different diagram with the same number of edges", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const picker = await screen.findByTestId("picker");
+    await waitFor(() => expect(picker).toHaveValue("auth-code-pkce"));
+    await user.click(screen.getByTestId("step-toggle"));
+    await user.click(screen.getByTestId("step-next"));
+    expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 2 of 6");
+    await user.selectOptions(picker, "consent-mock");
+    await screen.findByTestId("node-browser");
+    await waitFor(() => expect(picker).toHaveValue("consent-mock"));
+    // Flush destination loading and any stale-run effect before checking that
+    // the repaired run stays at rest, not merely during its first render.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 0 of 6, not started");
+    expect(document.querySelector(".edge--now")).toBeNull();
+  });
+
   it("opens on the MOCK modal with the hosted-mock line and hides save and import when health says mock-only", async () => {
     openModal();
     const base = globalThis.fetch;
@@ -108,6 +126,37 @@ describe("App", () => {
     expect(modal).toHaveTextContent("a local authoring tool over a local store");
   });
 
+  it("sheet Talk track restores Menu focus on Close and Escape; Present returns focus too", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByTestId("picker");
+    try {
+      for (const close of ["Close", "Escape"]) {
+        await user.click(screen.getByTestId("menu-button"));
+        await user.click(within(screen.getByTestId("menu-sheet")).getByRole("button", { name: "Talk track" }));
+        const dialog = await screen.findByRole("dialog", { name: "Talk track" });
+        if (close === "Close") await user.click(dialog.querySelector(".fd-close-btn"));
+        else await user.keyboard("{Escape}");
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Talk track" })).toBeNull());
+        await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+        const unrelated = document.createElement("div");
+        unrelated.setAttribute("role", "dialog");
+        document.body.append(unrelated);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        unrelated.remove();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(screen.getByTestId("menu-button")).toHaveFocus();
+      }
+      await user.click(screen.getByTestId("menu-button"));
+      await user.click(within(screen.getByTestId("menu-sheet")).getByRole("button", { name: "Present" }));
+      await waitFor(() => expect(screen.queryByTestId("menu-sheet")).toBeNull());
+      await waitFor(() => expect(screen.getByTestId("menu-button")).toHaveFocus());
+    } finally {
+      // Presenter deliberately survives a remount; do not leak this test's choice into the next one.
+      localStorage.removeItem("studio-present");
+    }
+  });
+
   it("shell bar first: brand, Mock badge, current page pill and the TopMenu in header.shell-bar, then <main>; the hosted modal is not part of either", async () => {
     openModal();
     const base = globalThis.fetch;
@@ -121,7 +170,7 @@ describe("App", () => {
     expect(bar.nextElementSibling.tagName).toBe("MAIN");
     expect(bar.querySelector(".shell-brand h1")).toHaveTextContent("Diagram Prove Lab");
     expect(within(bar).getByTestId("mode-badge")).toHaveTextContent("Mock");
-    expect(bar.querySelector('.shell-nav a[aria-current="page"]')).toHaveTextContent("Diagram studio");
+    expect(bar.querySelector('.shell-bar__nav a[aria-current="page"]')).toHaveTextContent("Diagram studio");
     expect(within(bar).getByTestId("top-menu")).toHaveClass("shell-right");
     expect(document.querySelector("main").contains(screen.getByTestId("mode-modal"))).toBe(false);
     expect(document.querySelectorAll("h1")).toHaveLength(1);
@@ -132,12 +181,13 @@ describe("App", () => {
     const user = userEvent.setup();
     render(<App />);
     await screen.findByTestId("picker");
-    const primaries = () => [...document.querySelectorAll("button.primary")].map((b) => b.dataset.testid);
-    expect(primaries()).toEqual(["simulate"]);
+    const primaries = () => [...document.querySelectorAll("button.primary,.walkthrough-shell--primary .dk-stepbar__go")].map((b) => b.dataset.testid);
+    expect(primaries()).toEqual(["step-toggle"]);
+    expect(screen.getByTestId("step-toggle").closest(".walkthrough-shell")).toHaveClass("walkthrough-shell--primary");
     await user.click(screen.getByTestId("new-open"));
     expect(primaries()).toEqual(["new-create"]);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(primaries()).toEqual(["simulate"]);
+    expect(primaries()).toEqual(["step-toggle"]);
   });
 
   it("in the hosted mock, edits show no unsaved label and switching diagrams skips the discard prompt", async () => {
@@ -164,22 +214,22 @@ describe("App", () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<App />);
     await screen.findByRole("heading", { name: /Authorization code with PKCE/ });
-    expect(screen.getByTestId("stepcount")).toHaveTextContent("Not playing");
+    expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 0 of 6, not started");
     expect(screen.getByTestId("save")).toBeDisabled();
-    await waitFor(() => expect(screen.getByTestId("simulate")).toBeEnabled());
-    await user.click(screen.getByTestId("simulate"));
-    await waitFor(() => expect(screen.getByTestId("stepcount")).toHaveTextContent("Arrow 1 of 6"));
-    await act(async () => { vi.advanceTimersByTime(1250); });
-    expect(screen.getByTestId("stepcount")).toHaveTextContent("Arrow 2 of 6");
-    await user.click(screen.getByTestId("pause"));
+    await waitFor(() => expect(screen.getByTestId("step-toggle")).toBeEnabled());
+    await user.click(screen.getByTestId("step-toggle"));
+    await waitFor(() => expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 1 of 6"));
+    await act(async () => { vi.advanceTimersByTime(660); });
+    await waitFor(() => expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 2 of 6"));
+    await user.click(screen.getByTestId("step-toggle"));
     await act(async () => { vi.advanceTimersByTime(5000); });
-    expect(screen.getByTestId("stepcount")).toHaveTextContent("Arrow 2 of 6");
-    await user.selectOptions(screen.getByTestId("speed"), "fast");
-    await user.click(screen.getByTestId("resume"));
-    await act(async () => { vi.advanceTimersByTime(520); });
-    expect(screen.getByTestId("stepcount")).toHaveTextContent("Arrow 3 of 6");
-    await user.click(screen.getByTestId("reset-layout"));
-    expect(screen.getByTestId("stepcount")).toHaveTextContent("Not playing");
+    expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 2 of 6");
+    await user.selectOptions(screen.getByTestId("step-speed"), "2");
+    await user.click(screen.getByTestId("step-toggle"));
+    await act(async () => { vi.advanceTimersByTime(340); });
+    await waitFor(() => expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 3 of 6"));
+    await user.click(screen.getByTestId("step-reset"));
+    expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 0 of 6, not started");
   });
 
   it("offers every sample in the picker and the edit panel only in edit mode", async () => {
@@ -204,16 +254,16 @@ describe("App", () => {
     expect(screen.queryByTestId("add-box")).toBeNull();
     expect(screen.getByTestId("now")).toHaveTextContent(/Space plays/);
     await user.keyboard("{ArrowRight}");
-    await waitFor(() => expect(screen.getByTestId("stepcount")).toHaveTextContent("Arrow 1 of 6"));
+    await waitFor(() => expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 1 of 6"));
     expect(screen.getByTestId("now")).toHaveTextContent("1. Start");
     await user.keyboard("{ArrowRight}");
-    await waitFor(() => expect(screen.getByTestId("stepcount")).toHaveTextContent("Arrow 2 of 6"));
+    await waitFor(() => expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 2 of 6"));
     await user.keyboard("{ArrowLeft}");
-    await waitFor(() => expect(screen.getByTestId("stepcount")).toHaveTextContent("Arrow 1 of 6"));
+    await waitFor(() => expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 1 of 6"));
     await user.keyboard("3");
-    expect(screen.getByTestId("speed")).toHaveValue("fast");
+    expect(screen.getByTestId("step-speed")).toHaveValue("2");
     await user.keyboard("r");
-    await waitFor(() => expect(screen.getByTestId("stepcount")).toHaveTextContent("Not playing"));
+    await waitFor(() => expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 0 of 6, not started"));
     await user.keyboard("{Escape}");
     expect(document.documentElement.dataset.present).toBeUndefined();
     expect(screen.getByTestId("edit-toggle")).toBeInTheDocument();
@@ -274,8 +324,8 @@ describe("App", () => {
       const down = (key) => { const ev = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }); document.body.dispatchEvent(ev); return ev.defaultPrevented; };
       expect(down("x")).toBe(false);
       expect(down(" ")).toBe(true);
-      await waitFor(() => expect(screen.getByTestId("stepcount")).toHaveTextContent("Arrow 1 of 6"));
-      expect(screen.getByTestId("pause")).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 1 of 6"));
+      expect(screen.getByTestId("step-toggle")).toBeInTheDocument();
       expect(down("ArrowRight")).toBe(true);
       await user.keyboard("{Escape}");
       expect(screen.getByTestId("presenter")).toHaveFocus();
@@ -289,10 +339,10 @@ describe("App", () => {
       await screen.findByTestId("picker");
       await user.click(screen.getByTestId("presenter"));
       await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
-      await waitFor(() => expect(screen.getByTestId("stepcount")).toHaveTextContent("Arrow 3 of 6"));
+      await waitFor(() => expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 3 of 6"));
       expect(screen.getByTestId("now")).toHaveTextContent("Authorization server → Client app");
       await user.selectOptions(screen.getByTestId("picker"), SAMPLES[1].id);
-      await waitFor(() => expect(screen.getByTestId("stepcount")).toHaveTextContent("Not playing"));
+      await waitFor(() => expect(screen.getByTestId("step-counter")).toHaveTextContent(`Step 0 of ${SAMPLES[1].edges.length}, not started`));
     });
   });
 
@@ -373,8 +423,8 @@ describe("App", () => {
       const user = userEvent.setup();
       render(<App />);
       await screen.findByTestId("picker");
-      await user.click(screen.getByTestId("simulate"));
-      await user.click(screen.getByTestId("pause"));
+      await user.click(screen.getByTestId("step-toggle"));
+      await user.click(screen.getByTestId("step-toggle"));
       await user.click(screen.getByTestId("export-svg"));
       const text = await readBlob(exportImage.download.mock.calls[0][0]);
       expect(text.match(/marker-end="url\(#ahh\)"/g)).toHaveLength(1);

@@ -41,7 +41,7 @@ describe("verification mark in the header", () => {
     expect(await bar.findByText("Verified")).toBeInTheDocument();
     expect(bar.getByRole("link", { name: "Shelf" })).toBeInTheDocument();
     expect(bar.queryByText("In progress")).toBeNull();
-    expect(document.querySelectorAll(".verify")).toHaveLength(1);
+    expect(document.querySelectorAll('[data-status="verified"]')).toHaveLength(1);
     expect(bar.getByText("Verified").closest(".verify")).toHaveAttribute("title", expect.stringContaining("Every claim proved on the mock"));
   });
 
@@ -65,6 +65,6 @@ describe("verification mark in the header", () => {
     const dir = path.dirname(fileURLToPath(import.meta.url));
     const entry = JSON.parse(fs.readFileSync(path.join(dir, "..", "..", "docs", "shelf-entry.json"), "utf8")).demos[0].id;
     expect(entry).toBe("diagram-prove-lab");
-    expect(fs.readFileSync(path.join(dir, "App.jsx"), "utf8")).toContain(`<VerifyMark id="${entry}"`);
+    expect(fs.readFileSync(path.join(dir, "components", "ShellNavigation.jsx"), "utf8")).toContain(`<VerifyMark id="${entry}"`);
   });
 });

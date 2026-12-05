@@ -56,38 +56,57 @@ try {
   check((await T('mode-modal').getAttribute('data-mode')) === 'mock' && (await T('mode-modal').innerText()).includes('MOCK') && (await T('mode-modal').innerText()).includes('a local authoring tool over a local store') && (await T('mock-banner').count()) === 0, 'the page opens on the MOCK modal and has no banner');
   check(await page.evaluate(() => { const r = document.querySelector('[data-testid="mode-modal"]').getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - innerWidth / 2) < 2 && r.left >= 0 && r.right <= innerWidth; }), 'the modal is centred and fits the viewport');
   await T('mode-modal-ok').click();
+  await T('version').click();
+  check((await T('release-notes').textContent()).includes('Version 0.1.0'), 'desktop Version opens the About dialog from the production bundle');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 600, height: 900 });
+  await T('menu-button').click();
+  await page.getByRole('button', { name: '0.1.0', exact: true }).click();
+  check((await T('release-notes').textContent()).includes('Version 0.1.0'), 'compact Version opens the About dialog from the production bundle');
+  await page.keyboard.press('Escape');
   check((await T('mode-modal').count()) === 0, 'Got it closes the modal');
   await page.reload();
   await T('canvas').waitFor();
   check((await T('mode-modal').count()) === 0 && (await T('mock-banner').count()) === 0, 'a reload in the same session shows neither the modal nor a banner');
   await page.getByTestId('node-user').waitFor();
+  check(await T('step-reset').evaluate((reset) => { const id = reset.getAttribute('aria-describedby'); const hint = document.getElementById(id); if (!hint) return false; const style = getComputedStyle(hint); const box = hint.getBoundingClientRect(); return style.position === 'absolute' && style.width === '1px' && style.height === '1px' && style.overflow === 'hidden' && style.clip !== 'auto' && box.width === 1 && box.height === 1; }), 'Reset retains its accessible description without rendering the hint as visible text');
   check(await page.locator('[data-testid^="node-"]').count() === 4, 'first sample shows its 4 boxes');
+  await page.setViewportSize({ width: 600, height: 900 });
+  check(await page.getByTestId('mode-mock').isVisible(), 'Mode toggle remains visible at the 600px tablet width');
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({ path: path.join(shots, '1-loaded.png') });
 
   // Simulate walks arrows in order and highlights the matching step card.
-  await T('speed').selectOption('slow');
-  await T('simulate').click();
-  check(/Arrow 1 of 6/.test(await T('stepcount').innerText()), 'Simulate starts at arrow 1 of 6');
+  await T('step-speed').selectOption('0.5');
+  await T('step-toggle').click();
+  check(/Step 1 of 6/.test(await T('step-counter').innerText()), 'Simulate starts at arrow 1 of 6');
   check((await T('caption').innerText()).startsWith('Client app → Authorization server'), 'caption names the arrow');
   await sleep(150);
   const nowCount = await page.locator('.edge--now').count();
   check(nowCount === 1, `exactly one arrow is highlighted (found ${nowCount})`);
-  await T('speed').selectOption('fast');
-  await page.waitForFunction(() => /Arrow 6 of 6/.test(document.querySelector('[data-testid=stepcount]').textContent), null, { timeout: 8000 });
+  await T('step-speed').selectOption('2');
+  await page.waitForFunction(() => /Step 6 of 6/.test(document.querySelector('[data-testid=step-counter]').textContent), null, { timeout: 8000 });
   check(true, 'fast speed auto-advances to the last arrow');
-  check(await T('resume').isEnabled(), 'at the end it is paused and Resume is offered');
-  await T('speed').selectOption('slow'); // slow, so a loaded machine cannot tick past the arrows under test
-  await T('resume').click(); // restarts from 1
-  check(/Arrow 1 of 6/.test(await T('stepcount').innerText()), 'Resume at the end restarts from arrow 1');
-  await T('pause').click();
-  await T('next').click(); await T('next').click();
-  check(/Arrow 3 of 6/.test(await T('stepcount').innerText()), 'Pause then Next moves one arrow at a time');
-  await T('prev').click();
-  check(/Arrow 2 of 6/.test(await T('stepcount').innerText()), 'Prev goes back');
-  // Speed: slow does not advance within 1.5s
-  await T('speed').selectOption('slow'); await T('resume').click();
-  await sleep(1500);
-  check(/Arrow 2 of 6/.test(await T('stepcount').innerText()), 'slow speed holds an arrow longer than 1.5 s');
+  check(await T('step-toggle').isEnabled(), 'at the end it is paused and Resume is offered');
+  await T('step-speed').selectOption('0.5'); // slow, so a loaded machine cannot tick past the arrows under test
+  await T('step-toggle').click(); // restarts from 1
+  await page.waitForFunction(() => /Step 1 of 6/.test(document.querySelector('[data-testid=step-counter]').textContent), null, { timeout: 5000 });
+  check(true, 'Resume at the end restarts from arrow 1');
+  await T('step-toggle').click();
+  await T('step-next').click(); await T('step-next').click();
+  check(/Step 3 of 6/.test(await T('step-counter').innerText()), 'Pause then Next moves one arrow at a time');
+  await T('step-prev').click();
+  check(/Step 2 of 6/.test(await T('step-counter').innerText()), 'Prev goes back');
+  await T('picker').selectOption('consent-mock');
+  await T('node-browser').waitFor();
+  check(/Step 0 of 6, not started/.test(await T('step-counter').innerText()) && await page.locator('.edge--now').count() === 0, 'opening a same-length diagram resets its walkthrough');
+  await page.screenshot({ path: path.join(shots, 'same-length-diagram-reset.png') });
+  await T('picker').selectOption('auth-code-pkce');
+  await T('node-client').waitFor();
+  // Canonical half-speed pauses at the last edge rather than stepping beyond the run.
+  await T('step-speed').selectOption('0.5'); await T('step-toggle').click();
+  await sleep(1400);
+  check(/Step [2-4] of 6/.test(await T('step-counter').innerText()), 'half-speed advances within the six-edge run');
   await page.screenshot({ path: path.join(shots, '2-simulating.png') });
 
   // Drag a box, then Reset restores the saved layout and stops the walkthrough.
@@ -102,7 +121,7 @@ try {
   await sleep(200);
   const back = await pos('client');
   check(Math.abs(back[0] - before[0]) <= 2 && Math.abs(back[1] - before[1]) <= 2, 'Reset restores the original position');
-  check(/Not playing/.test(await T('stepcount').innerText()), 'Reset stops the walkthrough');
+  check(/Step 0 of 6, not started/.test(await T('step-counter').innerText()), 'Reset stops the walkthrough');
   check(await T('save').isDisabled(), 'samples cannot be saved in place');
 
   // Edit, save a copy, reload, still there.
@@ -142,7 +161,7 @@ try {
 
   // Review fixes: active step card, keyboard arrow, new box visible, delete box keeps steps whole, leave guard, copy ids, reduced motion.
   await T('picker').selectOption('token-exchange');
-  await T('simulate').click(); await T('pause').click();
+  await T('step-toggle').click(); await T('step-toggle').click();
   check(await page.locator('.step--active').count() === 1, 'the step card for the focused arrow is highlighted');
   await T('reset').click();
   await T('edit-toggle').click(); await T('add-box').click();
@@ -168,7 +187,7 @@ try {
   await T('save-copy').click(); await page.getByText('Saved as token-exchange-copy-2.').waitFor();
   const titles = await T('picker').locator('option').allInnerTexts();
   check(titles.filter((t) => t.includes('Token exchange (RFC 8693) (copy')).length === 2 && new Set(titles).size === titles.length, 'two copies get different ids and different titles');
-  await ctx.newPage().then(async (p2) => { await p2.addInitScript(() => { try { sessionStorage.setItem('dpl-mode-seen-mock', '1'); sessionStorage.setItem('dpl-mode-seen-real', '1'); } catch { /* blocked */ } }); await p2.emulateMedia({ reducedMotion: 'reduce' }); await p2.goto(`${base}/?d=mcp-step-up`); await p2.getByTestId('simulate').click(); await p2.waitForSelector('.edge--now .react-flow__edge-path');
+  await ctx.newPage().then(async (p2) => { await p2.addInitScript(() => { try { sessionStorage.setItem('dpl-mode-seen-mock', '1'); sessionStorage.setItem('dpl-mode-seen-real', '1'); } catch { /* blocked */ } }); await p2.emulateMedia({ reducedMotion: 'reduce' }); await p2.goto(`${base}/?d=mcp-step-up`); await p2.getByTestId('step-toggle').click(); await p2.waitForSelector('.edge--now .react-flow__edge-path');
     const anim = await p2.evaluate(() => getComputedStyle(document.querySelector('.edge--now .react-flow__edge-path')).animationName);
     check(anim === 'none', `reduced motion stops the dash animation (animation-name: ${anim})`);
     check(await p2.getByRole('heading', { name: /MCP tool call held/ }).isVisible(), 'deep link ?d=<id> opens that diagram'); await p2.close(); });
@@ -187,22 +206,42 @@ try {
   check(all.length >= 35 && badOnes.length === 0, `all ${all.length} built-in diagrams show every box with no overlap${badOnes.length ? ": " + badOnes.join('; ') : ''}`);
   // Presenter mode: keys, bigger type, no edit or file controls, Esc exits, ?present=1 deep link.
   await page.goto(`${base}/?d=auth-code-pkce`); await T('presenter').waitFor();
+  await page.setViewportSize({ width: 600, height: 900 });
+  await T('menu-button').click();
+  await T('menu-sheet').getByRole('button', { name: 'Reset', exact: true }).click();
+  await T('menu-button').evaluate((el) => new Promise((resolve) => { const deadline = performance.now() + 2000; const verify = () => { if (el === document.activeElement) return resolve(true); if (performance.now() >= deadline) return resolve(false); requestAnimationFrame(verify); }; verify(); })).then((ok) => check(ok, 'Menu Reset returns focus to Menu'));
+  await T('menu-button').click();
+  await T('menu-sheet').getByRole('button', { name: 'Present', exact: true }).click();
+  await T('menu-button').evaluate((el) => new Promise((resolve) => { const deadline = performance.now() + 2000; const verify = () => { if (el === document.activeElement) return resolve(true); if (performance.now() >= deadline) return resolve(false); requestAnimationFrame(verify); }; verify(); })).then((ok) => check(ok, 'Menu Present returns focus to Menu'));
+  await page.keyboard.press('Escape');
+  for (const dismissal of ['Escape', 'Close']) {
+    await T('menu-button').click();
+    await T('menu-sheet').getByRole('button', { name: 'Talk track', exact: true }).click();
+    await T('talk-track-dialog').waitFor();
+    if (dismissal === 'Close') await page.setViewportSize({ width: 375, height: 900 });
+    if (dismissal === 'Close') await T('talk-track-dialog').locator('.fd-close-btn').click();
+    else await page.keyboard.press('Escape');
+    await T('talk-track-dialog').waitFor({ state: 'detached' });
+    await T('menu-button').evaluate((el) => new Promise((resolve) => { const deadline = performance.now() + 2000; const verify = () => { if (el === document.activeElement) return resolve(true); if (performance.now() >= deadline) return resolve(false); requestAnimationFrame(verify); }; verify(); })).then((ok) => check(ok, `${dismissal} from a sheet-opened Talk track restores Menu focus`));
+    check((await T('menu-sheet').count()) === 0, `${dismissal} leaves the sheet closed`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   const normalFont = await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
   await T('presenter').click();
   check(await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize)) > normalFont, 'presenting makes the type bigger');
   check(!(await T('save').isVisible()) && !(await T('edit-toggle').isVisible()), 'presenting hides edit and file controls');
   await page.keyboard.press('ArrowRight');
-  check(/Arrow 1 of 6/.test(await T('stepcount').innerText()) && (await T('now').innerText()).includes('1. Start'), 'Right arrow starts at arrow 1 and shows its step in the big panel');
+  check(/Step 1 of 6/.test(await T('step-counter').innerText()) && (await T('now').innerText()).includes('1. Start'), 'Right arrow starts at arrow 1 and shows its step in the big panel');
   await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowLeft');
-  check(/Arrow 2 of 6/.test(await T('stepcount').innerText()), 'Right, Right, Left lands on arrow 2');
+  check(/Step 2 of 6/.test(await T('step-counter').innerText()), 'Right, Right, Left lands on arrow 2');
   await page.keyboard.press(' ');
-  await T('pause').waitFor({ timeout: 5000 });
-  check(/Arrow [2-3] of 6/.test(await T('stepcount').innerText()), 'Space resumes playing from a paused arrow');
+  await T('step-toggle').waitFor({ timeout: 5000 });
+  check(/Step [2-3] of 6/.test(await T('step-counter').innerText()), 'Space resumes playing from a paused arrow');
   await page.keyboard.press(' ');
   await page.keyboard.press('3');
-  check(await T('speed').inputValue() === 'fast', 'key 3 sets fast speed');
+  check(await T('step-speed').inputValue() === '2', 'key 3 sets fast speed');
   await page.keyboard.press('r');
-  check(/Not playing/.test(await T('stepcount').innerText()), 'R resets');
+  check(/Step 0 of 6, not started/.test(await T('step-counter').innerText()), 'R resets');
   await page.screenshot({ path: path.join(shots, '4-presenting.png') });
   await page.keyboard.press('Escape');
   check(await T('edit-toggle').isVisible(), 'Escape leaves presenter mode');
@@ -210,7 +249,7 @@ try {
   check(true, '?present=1 opens straight into presenter mode');
   check(!page.url().includes('present='), 'the present param is removed from the address bar');
   await T('picker').selectOption('mcp-step-up'); await page.getByRole('heading', { name: /MCP tool call held/ }).waitFor(); await page.keyboard.press('ArrowRight');
-  await page.waitForFunction(() => /Arrow 1 of 7/.test(document.querySelector('[data-testid=stepcount]').textContent), null, { timeout: 5000 });
+  await page.waitForFunction(() => /Step 1 of 7/.test(document.querySelector('[data-testid=step-counter]').textContent), null, { timeout: 5000 });
   check(true, 'keys still work after using the diagram picker');
   await page.reload(); await T('now').waitFor();
   check(true, 'reload keeps presenting (saved choice)');
@@ -245,7 +284,7 @@ try {
   check(w === Math.round(svgW * 2) && h === Math.round(svgH * 2), `the PNG is exactly 2x the SVG (${svgW}x${svgH} -> ${w}x${h})`);
   check(svgText.includes('fill="#ffffff"') && !svgText.includes('url(#ahh)'), 'the light default exports a white page with no arrow highlighted');
   // Focused arrow and dark theme carry into the export.
-  await T('simulate').click(); await T('pause').click(); await T('next').click();
+  await T('step-toggle').click(); await T('step-toggle').click(); await T('step-next').click();
   const [stepDl] = await Promise.all([page.waitForEvent('download'), T('export-svg').click()]);
   const stepSvg = fs.readFileSync(await stepDl.path(), 'utf8');
   check((stepSvg.match(/marker-end="url\(#ahh\)"/g) || []).length === 1 && stepSvg.includes('opacity="0.35"'), 'exporting mid-walkthrough highlights exactly the focused arrow and fades later ones');
@@ -271,7 +310,7 @@ try {
   const savedId = (await T('picker').inputValue());
   await page.goto(`${base}/?d=${savedId}`); await page.getByTestId('step-4').waitFor();
   check((await T('step-4').innerText()).includes('Audit the call') && (await T('step-4-links').innerText()).includes('audit-log'), 'edited steps and hop survive save and reload');
-  await T('simulate').click(); await T('pause').click(); await T('next').click(); await T('next').click(); await T('next').click().catch(() => {});
+  await T('step-toggle').click(); await T('step-toggle').click(); await T('step-next').click(); await T('step-next').click(); await T('step-next').click().catch(() => {});
   check(await page.locator('.step--active').count() >= 1, 'a new step highlights when its arrow plays');
   // Small print accepts spaces and new lines in a real browser.
   await page.goto(`${base}/?d=auth-code-pkce`); await T('edit-toggle').waitFor(); await T('edit-toggle').click();
@@ -291,10 +330,10 @@ try {
   const emb = page.frameLocator('#emb');
   await emb.getByTestId('embed').waitFor();
   check(!(await emb.getByTestId('picker').count()) && !(await emb.getByTestId('edit-toggle').count()), 'the embedded view has no picker or edit controls');
-  await emb.getByTestId('simulate').click();
+  await emb.getByTestId('step-toggle').click();
   await sleep(150);
   check((await emb.getByTestId('caption').innerText()).includes('→'), 'Simulate works inside the iframe');
-  await emb.getByTestId('pause').click(); await emb.getByTestId('reset').click();
+  await emb.getByTestId('step-toggle').click(); await emb.getByTestId('step-reset').click();
   check((await emb.getByTestId('caption').innerText()).includes('MCP tool call'), 'Reset works inside the iframe');
   await sleep(600);
   // Small frames stay usable: no page scroll, the diagram keeps visible space, the toolbar is reachable.
@@ -377,6 +416,8 @@ try {
   check(await page.evaluate(() => document.documentElement.dataset.theme) === 'dark', 'dark theme applies');
   await page.setViewportSize({ width: 390, height: 800 });
   check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal page scroll at phone width');
+  check(await page.locator('.shell-brand').evaluate((el) => el.getBoundingClientRect().width >= 140 && document.querySelector('.shell-brand h1').getBoundingClientRect().height <= 50), 'the studio title stays readable on a phone');
+  check(await page.getByTestId('mode-badge').isVisible() && !(await page.getByTestId('mode-mock').isVisible()), 'the fixed phone badge retains Mock disclosure while the desktop toggle collapses');
   await page.screenshot({ path: path.join(shots, '3-phone-dark.png'), fullPage: true });
 
   // Prove-it checklist: both validated diagrams show the panel; ticking works; tally updates.

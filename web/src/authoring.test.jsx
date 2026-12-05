@@ -122,8 +122,8 @@ describe("New diagram", () => {
     expect(screen.getByTestId("save")).toBeDisabled(); // nothing changed since it was created
     expect(within(screen.getByTestId("picker")).getByRole("option", { name: "Approval flow" })).toBeInTheDocument();
     // One primary per view state: Simulate until there is something Save can save, then Save.
-    const primaries = () => [...document.querySelectorAll("button.primary")].map((b) => b.dataset.testid);
-    expect(primaries()).toEqual(["simulate"]);
+    const primaries = () => [...document.querySelectorAll("button.primary,.walkthrough-shell--primary .dk-stepbar__go")].map((b) => b.dataset.testid);
+    expect(primaries()).toEqual(["step-toggle"]);
     await user.click(screen.getByTestId("edit-toggle"));
     await user.click(screen.getByTestId("add-box"));
     await waitFor(() => expect(screen.getByTestId("save")).toBeEnabled());

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import fs from "node:fs";
-import { SPEEDS, LARGE_HTML_BYTES, TEMPLATES, history as H, autoLayout, newDiagram, toHtml, toSvg, addEdge, addNode, captions, moveNode, removeEdge, removeNode, renameNode, resetLayout, setEdgeLabel, validateDiagram } from "@diagram-prove-lab/core";
+import packageInfo from "../../package.json";
+import { LARGE_HTML_BYTES, TEMPLATES, history as H, autoLayout, newDiagram, toHtml, toSvg, addEdge, addNode, captions, moveNode, removeEdge, removeNode, renameNode, resetLayout, setEdgeLabel, validateDiagram } from "@diagram-prove-lab/core";
 import * as api from "./api.js";
 import Canvas from "./Canvas.jsx";
 import ProvePanel from "./ProvePanel.jsx";
@@ -8,13 +8,14 @@ import StepLinks from "./StepLinks.jsx";
 import WirePanel from "./WirePanel.jsx";
 import DetailsEditor from "./DetailsEditor.jsx";
 import { download, svgToPng } from "./exportImage.js";
-import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
+import { applyFontSize } from "./top-menu/TopMenu.jsx";
+import CompactTopMenu from "./components/CompactTopMenu.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import talkMd from "../../docs/talk-track.md?raw";
-import { useStepper } from "./useStepper.js";
+import { useDiagramStepper } from "./useDiagramStepper.js";
+import StepperBar from "./diagram-kit/controls/StepperBar.jsx";
 import { keyAction } from "./presenterKeys.js";
-import ShelfLink from "./components/ShelfLink.jsx";
-import VerifyMark from "./components/VerifyMark.jsx";
+import { shellNavigation } from "./components/ShellNavigation.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
 
 // The Real-or-mock modal's lines (it replaced the simulation banner). This studio is always Mock (the server's /api/info hard-codes source "mock" and refuses Real),
@@ -24,8 +25,8 @@ const MODE_LINES = {
   hosted: "Hosted mock: sample data only, nothing leaves this server",
 };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-// Version for the TopMenu About button: read once from the lab root package.json (same source the server's /api/health uses).
-const LAB_VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version || null; } catch { return null; } })();
+// Bundle the lab version for the TopMenu About button instead of using Node fs in the browser.
+const LAB_VERSION = packageInfo.version || null;
 // The shared diagrams host serves each diagram at /<diagram-id>; the query form (/?d=<id>) still works.
 const diagramIdFromPath = () => {
   try { return decodeURIComponent(window.location.pathname.slice(import.meta.env.BASE_URL.length)).replace(/\/$/, "") || null; } catch { return null; }
@@ -64,8 +65,10 @@ export default function App() {
     return steps.length ? steps : [{ id: "s1", title: "Talk track", say: talkMd.slice(0, 600) }];
   })();
   const [fontStep, setFontStep] = useState(() => { try { const f = localStorage.getItem("studio-font"); return ["S", "M", "L"].includes(f) ? f : "M"; } catch { return "M"; } });
-  const total = diagram ? diagram.edges.length : 0;
-  const [st, dispatch] = useStepper(total);
+  const st = useDiagramStepper(diagram?.edges || [], { onReset: () => {
+    setDiagram((d) => resetLayout(d, saved));
+    setFitKey((k) => k + 1);
+  } });
 
   useEffect(() => { api.getHealth().then((r) => { if (r.ok) { if (r.data.mode === "mock-only") setMockOnly(true); setHealthKnown(true); } }); }, []);
   const say = (kind, text) => setMsg({ kind, text });
@@ -79,8 +82,7 @@ export default function App() {
     if (!r.ok) return say("error", r.data.message || "Could not open that diagram.");
     setDiagram(r.data.diagram); setSaved(r.data.diagram); setBuiltin(r.data.builtin);
     setSel({}); setEditing(false); setMsg({ kind: "", text: "" }); setFitKey((k) => k + 1);
-    dispatch({ type: "stop" });
-  }, [dispatch]);
+  }, []);
   useEffect(() => {
     refresh().then((l) => {
       let want = new URLSearchParams(window.location.search).get("d") || diagramIdFromPath();
@@ -189,7 +191,7 @@ export default function App() {
     const problems = validateDiagram(diagram);
     if (problems.length) { say("error", `Not exported: ${problems.join("; ")}`); return null; }
     const dark = theme ? theme === "dark" : window.matchMedia?.("(prefers-color-scheme: dark)").matches;
-    return toSvg(diagram, { theme: dark ? "dark" : "light", step: st.step });
+    return toSvg(diagram, { theme: dark ? "dark" : "light", step: st.selected != null ? st.selected - 1 : -1 });
   };
   function exportSvg() {
     const r = picture(); if (!r) return;
@@ -217,7 +219,7 @@ export default function App() {
     if (!r.ok) return say("error", `${r.data.message || "Import failed."} ${(r.data.problems || []).slice(0, 5).join("; ")}`);
     await refresh(); await open(r.data.id); say("ok", `Imported ${r.data.id}.`);
   }
-  function reset() { dispatch({ type: "stop" }); setDiagram((d) => resetLayout(d, saved)); setFitKey((k) => k + 1); }
+  function reset() { st.reset(); }
   const resetLayoutNow = reset; // the header's Reset in TopMenu does the same as the walkthrough bar's
 
   useEffect(() => {
@@ -226,11 +228,11 @@ export default function App() {
       if (!a) return;
       e.preventDefault();
       if (a === "exit") { focusAfter.current = true; setPresent(false); }
-      else if (a === "toggle") dispatch({ type: st.step < 0 ? "simulate" : st.paused ? "resume" : "pause", total });
-      else if (a === "next") { if (st.step < 0) { dispatch({ type: "simulate", total }); dispatch({ type: "pause" }); } else dispatch({ type: "next" }); }
-      else if (a === "prev") dispatch({ type: "prev" });
+      else if (a === "toggle") st.toggle();
+      else if (a === "next") st.next();
+      else if (a === "prev") st.prev();
       else if (a === "reset") reset();
-      else if (a.startsWith("speed-")) dispatch({ type: "speed", speed: a.slice(6) });
+      else if (a.startsWith("speed-")) st.setSpeed({ slow: "0.5", normal: "1", fast: "2" }[a.slice(6)]);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -246,23 +248,18 @@ export default function App() {
         <h1>Diagram Prove Lab</h1>
         <span className={`shell-badge${modeInfo?.source === "real" ? " shell-badge--real" : ""}`} data-testid="mode-badge">{modeInfo?.source === "real" ? "Real" : "Mock"}</span>
       </span>
-      <nav className="shell-nav" aria-label="Pages">
-        <a href="#main" aria-current="page">Diagram studio</a>
-      </nav>
-      <TopMenu
+      <CompactTopMenu
         mode={{ value: modeInfo?.source === "real" ? "real" : "mock", onChange: selectMode, realAvailable: modeInfo ? modeInfo.realAvailable : null, realHint: "Real is not available: this studio is a local authoring tool over a local store. Mock is the whole demo." }}
         theme={{ value: theme === "" ? "auto" : theme, onChange: (t) => setTheme(t === "auto" ? "" : t) }}
         talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
         fontSize={{ value: fontStep, onChange: setFontStep }}
         present={{ active: present, onToggle: () => { focusAfter.current = true; setPresent(!present); setEditing(false); } }}
-        help={{ href: "https://github.com/curtismu7/diagram-prove-lab#readme" }}
+        help={{ href: "https://github.com/curtismu7/diagram-prove-lab-LAB#readme" }}
         version={LAB_VERSION}
         onReset={diagram ? resetLayoutNow : undefined}
-        extra={null}
       >
-        <ShelfLink path="api/shelf" />
-        <VerifyMark id="diagram-prove-lab" path="api/shelf" />
-      </TopMenu>
+        {shellNavigation()}
+      </CompactTopMenu>
     </header>
   );
   // The Real-or-mock modal (UI patterns section 2, amended 2026-11-28): the fixed mode, the hosted line when health says mock-only.
@@ -270,12 +267,11 @@ export default function App() {
   if (!diagram) return <>{shellBar}<main id="main" className="page"><p role="status">{msg.text || "Loading…"}</p></main>{modeModal}</>;
   const selNode = sel.node && diagram.nodes.find((n) => n.id === sel.node);
   const selEdge = Number.isInteger(sel.edge) ? diagram.edges[sel.edge] : null;
-  const playing = st.step >= 0 && !st.paused;
-  const activeStep = st.step >= 0 && diagram.steps ? diagram.steps.findIndex((s) => s.edges.includes(st.step)) : -1;
+  const activeStep = st.selected != null && diagram.steps ? diagram.steps.findIndex((s) => s.edges.includes(st.selected - 1)) : -1;
   // One primary button per view state (UI patterns section 9): Create while the New diagram panel is open,
   // Save while there are changes it can save, otherwise Simulate. Presenter mode hides both, so Simulate stays primary there.
   const canSave = !mockOnly && !builtin && dirty && problems.length === 0;
-  const primaryView = present ? "simulate" : creating ? "create" : canSave ? "save" : "simulate";
+  const primaryView = creating ? "create" : canSave ? "save" : "simulate";
 
   return (
     <>
@@ -291,31 +287,17 @@ export default function App() {
         <h2>{diagram.title}{dirty && <span className="muted small"> · unsaved changes</span>}</h2>
         {diagram.lede && <p className="lede">{diagram.lede}</p>}
 
-        <div className="bar" role="toolbar" aria-label="Walkthrough controls">
-          <button className={primaryView === "simulate" ? "primary" : ""} onClick={() => dispatch({ type: "simulate", total })} disabled={!total} data-testid="simulate">Simulate</button>
-          {playing
-            ? <button onClick={() => dispatch({ type: "pause" })} data-testid="pause">Pause</button>
-            : <button onClick={() => dispatch({ type: "resume" })} disabled={st.step < 0} data-testid="resume">Resume</button>}
-          <button onClick={() => dispatch({ type: "prev" })} disabled={st.step < 0 || st.step === 0} data-testid="prev">Prev</button>
-          <button onClick={() => dispatch({ type: "next" })} disabled={st.step < 0 || st.step >= total - 1} data-testid="next">Next</button>
-          <button onClick={reset} data-testid="reset-layout">Reset</button>
-          <label>Speed{" "}
-            <select value={st.speed} onChange={(e) => dispatch({ type: "speed", speed: e.target.value })} data-testid="speed" aria-label="Speed">
-              {SPEEDS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-            </select>
-          </label>
-          <span className="muted small" data-testid="stepcount" aria-live="polite">{st.step >= 0 ? `Arrow ${st.step + 1} of ${total}` : "Not playing"}</span>
-        </div>
-        <p className="caption" data-testid="caption" aria-live="polite">{st.step >= 0 ? caps[st.step] : "Press Simulate to walk the arrows in order. Drag any box to move it."}</p>
+        <div className={`walkthrough-shell${primaryView === "simulate" ? " walkthrough-shell--primary" : ""}`}><StepperBar stepper={st} live /></div>
+        <p className="caption" data-testid="caption" aria-live="polite">{st.selected != null ? caps[st.selected - 1] : "Press Simulate to walk the arrows in order. Drag any box to move it."}</p>
 
         {present && (
           <section className="now" aria-label="What is happening" data-testid="now" tabIndex={-1} ref={nowRef}>
             {activeStep >= 0
               ? (<><h3>{activeStep + 1}. {diagram.steps[activeStep].title}</h3><p>{diagram.steps[activeStep].what}</p>{diagram.steps[activeStep].why && <p className="muted"><strong>Why it matters:</strong> {diagram.steps[activeStep].why}</p>}<StepLinks step={diagram.steps[activeStep]} testId="now-links" open />{diagram.steps[activeStep].wire && <WirePanel wire={diagram.steps[activeStep].wire} testId="now-wire" />}</>)
-              : st.step >= 0 ? <p>{caps[st.step]}</p> : <p className="muted">Space plays or pauses · ← → or Page Up/Down step · R reset · 1 2 3 speed · Esc exits.</p>}
+              : st.selected != null ? <p>{caps[st.selected - 1]}</p> : <p className="muted">Space plays or pauses · ← → or Page Up/Down step · R reset · 1 2 3 speed · Esc exits.</p>}
           </section>
         )}
-        <Canvas diagram={diagram} step={st.step} editing={editing} onMove={onMove} fitKey={fitKey} selectedEdge={sel.edge}
+        <Canvas diagram={diagram} step={st.selected != null ? st.selected - 1 : -1} editing={editing} onMove={onMove} fitKey={fitKey} selectedEdge={sel.edge}
           onConnect={(s, t) => edit((d) => addEdge(d, s, t))} onSelect={setSel} />
 
         <ul className="legend" aria-label="Legend">

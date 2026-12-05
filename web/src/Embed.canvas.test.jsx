@@ -31,28 +31,28 @@ describe("Embed with a probe canvas", () => {
     act(() => canvas.onMove("client", 999, 888));
     expect(pos("client")).toEqual([999, 888]);
     expect(pos("user")).toEqual(pos("user"));
-    await user.click(screen.getByTestId("simulate"));
+    await user.click(screen.getByTestId("step-toggle"));
     expect(screen.getByTestId("caption")).toHaveTextContent("→");
-    await user.click(screen.getByTestId("reset"));
+    await user.click(screen.getByTestId("step-reset"));
     expect(pos("client")).toEqual([x0, y0]);
     expect(canvas.fitKey).toBe(fit0 + 1);
     expect(screen.getByTestId("caption")).toHaveTextContent("Authorization code with PKCE");
     expect(canvas.step).toBe(-1);
   });
 
-  it("Prev is off before and at the first arrow, Next is off at the last, and the canvas follows the step", async () => {
+  it("the shared bar keeps bounded Prev/Next controls reachable and the canvas follows the step", async () => {
     at("?embed=1&d=token-exchange"); // 4 arrows
     const user = userEvent.setup();
     render(<Embed />);
     await screen.findByTestId("embed");
-    expect(screen.getByTestId("prev")).toBeDisabled(); expect(screen.getByTestId("next")).toBeDisabled();
-    await user.click(screen.getByTestId("simulate")); await user.click(screen.getByTestId("pause"));
+    expect(screen.getByTestId("step-prev")).toBeEnabled(); expect(screen.getByTestId("step-next")).toBeEnabled();
+    await user.click(screen.getByTestId("step-toggle")); await user.click(screen.getByTestId("step-toggle"));
     expect(canvas.step).toBe(0);
-    expect(screen.getByTestId("prev")).toBeDisabled(); expect(screen.getByTestId("next")).toBeEnabled();
-    for (let i = 0; i < 3; i++) await user.click(screen.getByTestId("next"));
+    expect(screen.getByTestId("step-prev")).toBeEnabled(); expect(screen.getByTestId("step-next")).toBeEnabled();
+    for (let i = 0; i < 3; i++) await user.click(screen.getByTestId("step-next"));
     expect(canvas.step).toBe(3);
-    expect(screen.getByTestId("next")).toBeDisabled(); expect(screen.getByTestId("prev")).toBeEnabled();
-    await user.click(screen.getByTestId("prev")); expect(canvas.step).toBe(2);
+    expect(screen.getByTestId("step-next")).toBeEnabled(); expect(screen.getByTestId("step-prev")).toBeEnabled();
+    await user.click(screen.getByTestId("step-prev")); expect(canvas.step).toBe(2);
   });
 
   it("autoplay starts only for exactly autoplay=1; a missing d shows the first diagram; the canvas is never editable", async () => {
