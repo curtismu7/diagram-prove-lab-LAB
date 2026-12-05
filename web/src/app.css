@@ -1,4 +1,5 @@
 /* App layout and component rules only. Colours, fonts, controls and dark mode come from standalone-ui.css. */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .page { max-width: 2200px; margin: 0 auto; padding: 1rem 0 2rem; }
 em { font-style: normal; font-weight: 700; }
 h1 { margin: 0; font-size: 1.25rem; } h2 { margin: 0.25rem 0; font-size: 1.4rem; } h3 { margin: 0 0 0.5rem; font-size: 1.05rem; } h4 { margin: 0 0 0.25rem; }

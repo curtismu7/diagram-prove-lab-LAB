@@ -61,6 +61,7 @@ try {
   await T('canvas').waitFor();
   check((await T('mode-modal').count()) === 0 && (await T('mock-banner').count()) === 0, 'a reload in the same session shows neither the modal nor a banner');
   await page.getByTestId('node-user').waitFor();
+  check(await T('step-reset').evaluate((reset) => { const id = reset.getAttribute('aria-describedby'); const hint = document.getElementById(id); if (!hint) return false; const style = getComputedStyle(hint); const box = hint.getBoundingClientRect(); return style.position === 'absolute' && style.width === '1px' && style.height === '1px' && style.overflow === 'hidden' && style.clip !== 'auto' && box.width === 1 && box.height === 1; }), 'Reset retains its accessible description without rendering the hint as visible text');
   check(await page.locator('[data-testid^="node-"]').count() === 4, 'first sample shows its 4 boxes');
   await page.setViewportSize({ width: 600, height: 900 });
   check(await page.getByTestId('mode-mock').isVisible(), 'Mode toggle remains visible at the 600px tablet width');
