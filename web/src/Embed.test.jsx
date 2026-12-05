@@ -55,7 +55,7 @@ describe("Embed", () => {
     at("?embed=1&d=mcp-step-up");
     render(<Embed />);
     await screen.findByTestId("embed");
-    for (const id of ["simulate", "reset", "speed", "prev", "next"]) expect(screen.getByTestId(id)).toBeInTheDocument();
+    for (const id of ["step-toggle", "step-reset", "step-speed", "step-prev", "step-next"]) expect(screen.getByTestId(id)).toBeInTheDocument();
     for (const id of ["picker", "edit-toggle", "save", "export", "present", "save-copy", "import"]) expect(screen.queryByTestId(id)).toBeNull();
     expect(screen.getByTestId("caption")).toHaveTextContent("MCP tool call held for approval");
     expect(screen.getByTestId("open-studio")).toHaveAttribute("href", "/mcp-step-up");
@@ -67,11 +67,11 @@ describe("Embed", () => {
     const user = userEvent.setup();
     render(<Embed />);
     await waitFor(() => expect(screen.getByTestId("caption")).toHaveTextContent("Client app → Authorization server"));
-    expect(screen.getByTestId("speed")).toHaveValue("slow");
-    await user.click(screen.getByTestId("pause"));
-    await user.click(screen.getByTestId("next"));
+    expect(screen.getByTestId("step-speed")).toHaveValue("0.5");
+    await user.click(screen.getByTestId("step-toggle"));
+    await user.click(screen.getByTestId("step-next"));
     expect(screen.getByTestId("caption")).toHaveTextContent("Authorization server");
-    await user.click(screen.getByTestId("reset"));
+    await user.click(screen.getByTestId("step-reset"));
     expect(screen.getByTestId("caption")).toHaveTextContent("Authorization code with PKCE");
     expect(setItem).not.toHaveBeenCalled();
   });
@@ -84,7 +84,7 @@ describe("Embed", () => {
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(document.documentElement.dataset.embed).toBe("1");
     expect(screen.queryByTestId("embed-panel")).toBeNull();
-    await user.click(screen.getByTestId("simulate"));
+    await user.click(screen.getByTestId("step-toggle"));
     const panel = await screen.findByTestId("embed-panel");
     expect(within(panel).getByText(/1\. Start/)).toBeInTheDocument();
     expect(within(screen.getByTestId("embed-links")).getByText(/authorize/)).toBeInTheDocument();
@@ -100,20 +100,20 @@ describe("Embed", () => {
     render(<Embed />);
     await screen.findByTestId("embed");
     expect(document.documentElement.dataset.theme).toBeUndefined();
-    expect(screen.getByTestId("speed")).toHaveValue("normal");
+    expect(screen.getByTestId("step-speed")).toHaveValue("1");
   });
 
   it("speed: only slow, normal and fast apply; the default is normal", async () => {
     at("?embed=1&d=auth-code-pkce&speed=warp");
     const a = render(<Embed />);
     await screen.findByTestId("embed");
-    expect(screen.getByTestId("speed")).toHaveValue("normal");
+    expect(screen.getByTestId("step-speed")).toHaveValue("1");
     a.unmount();
     for (const sp of ["fast", "slow"]) {
       at(`?embed=1&d=auth-code-pkce&speed=${sp}`);
       const r = render(<Embed />);
       await screen.findByTestId("embed");
-      expect(screen.getByTestId("speed")).toHaveValue(sp);
+      expect(screen.getByTestId("step-speed")).toHaveValue(sp === "slow" ? "0.5" : "2");
       r.unmount();
     }
   });
@@ -124,7 +124,7 @@ describe("Embed", () => {
       at(`?embed=1&d=auth-code-pkce${q}`);
       const r = render(<Embed />);
       await screen.findByTestId("embed");
-      await user.click(screen.getByTestId("simulate"));
+      await user.click(screen.getByTestId("step-toggle"));
       expect(screen.queryByTestId("embed-panel"), q || "(none)").toBeNull();
       r.unmount();
     }

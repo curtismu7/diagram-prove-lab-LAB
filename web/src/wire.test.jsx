@@ -120,7 +120,7 @@ describe("wire in the app", () => {
     const user = userEvent.setup();
     await ready("token-exchange");
     await user.click(screen.getByTestId("presenter"));
-    await user.click(screen.getByTestId("simulate"));
+    await user.click(screen.getByTestId("step-toggle"));
     expect(await screen.findByTestId("now-wire")).toHaveTextContent("POST https://auth.example.com/token");
   });
   it("embed with panel=1 shows the wire for the active step", async () => {
@@ -128,7 +128,7 @@ describe("wire in the app", () => {
     const user = userEvent.setup();
     render(<Embed />);
     await screen.findByTestId("embed");
-    await user.click(screen.getByTestId("simulate"));
+    await user.click(screen.getByTestId("step-toggle"));
     expect(await screen.findByTestId("embed-wire")).toHaveTextContent("subject_token");
   });
 });
