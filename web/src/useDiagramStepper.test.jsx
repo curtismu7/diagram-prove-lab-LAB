@@ -64,6 +64,19 @@ describe("the final-UI walkthrough adapter", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("keeps playing through equivalent inline edge arrays", () => {
+    const edges = SAMPLES.find((d) => d.id === "auth-code-pkce").edges;
+    const onReset = vi.fn();
+    const first = edges.slice();
+    const { result, rerender } = renderHook(({ edges }) => useDiagramStepper(edges, { onReset }), { initialProps: { edges: first } });
+    act(() => result.current.simulate());
+    expect(result.current.selected).toBe(1);
+    rerender({ edges: edges.slice() });
+    expect(result.current.counter).toBe("Step 1 of 6");
+    expect(result.current.selected).toBe(1);
+    expect(onReset).not.toHaveBeenCalled();
+  });
+
   it("supports an inert empty diagram and cancels the old run when the edge list changes", () => {
     const onReset = vi.fn();
     const { result, rerender } = renderHook(({ edges }) => useDiagramStepper(edges, { onReset }), { initialProps: { edges: [] } });

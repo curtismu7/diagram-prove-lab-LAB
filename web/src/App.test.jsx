@@ -54,6 +54,24 @@ describe("toFlow", () => {
 });
 
 describe("App", () => {
+  it("resets playback when opening a different diagram with the same number of edges", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const picker = await screen.findByTestId("picker");
+    await waitFor(() => expect(picker).toHaveValue("auth-code-pkce"));
+    await user.click(screen.getByTestId("step-toggle"));
+    await user.click(screen.getByTestId("step-next"));
+    expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 2 of 6");
+    await user.selectOptions(picker, "consent-mock");
+    await screen.findByTestId("node-browser");
+    await waitFor(() => expect(picker).toHaveValue("consent-mock"));
+    // Flush destination loading and any stale-run effect before checking that
+    // the repaired run stays at rest, not merely during its first render.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(screen.getByTestId("step-counter")).toHaveTextContent("Step 0 of 6, not started");
+    expect(document.querySelector(".edge--now")).toBeNull();
+  });
+
   it("opens on the MOCK modal with the hosted-mock line and hides save and import when health says mock-only", async () => {
     openModal();
     const base = globalThis.fetch;

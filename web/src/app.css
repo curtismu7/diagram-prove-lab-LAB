@@ -29,14 +29,7 @@ html { font-size: var(--fs, 16px); }
 .shell-bar .sheet .shell-bar__nav a { color: var(--text); border-color: var(--border); min-height: 44px; }
 .shell-bar .sheet .shell-bar__nav a[aria-current="page"] { background: var(--surface-2); box-shadow: inset 0 -3px 0 var(--accent-line); }
 .shell-bar .sheet .shell-sheet-extras .shelf-link::after { content: none; }
-@media (max-width: 1199px) {
-  .shell-bar .top-menu__row > .shell-bar__nav .shell-sheet-extras { display: none; }
-  .shell-bar h1 { font-size: var(--fs-md); }
-}
-@container shell (max-width: 1199px) {
-  .shell-bar .top-menu__row > .shell-bar__nav { display: none; }
-  .shell-bar .tbtn.shell__menu { display: inline-flex; }
-}
+.shell-bar .top-menu__row > .shell-bar__nav .shell-sheet-extras { display: none; }
 @container shell (max-width: 599px) {
   .shell-bar .top-menu__row > :not(.shell__menu):not(.seg) { display: none; }
   /* An ordinary link visually matches the icon-button tools in the sheet. */

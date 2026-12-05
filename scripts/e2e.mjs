@@ -56,6 +56,14 @@ try {
   check((await T('mode-modal').getAttribute('data-mode')) === 'mock' && (await T('mode-modal').innerText()).includes('MOCK') && (await T('mode-modal').innerText()).includes('a local authoring tool over a local store') && (await T('mock-banner').count()) === 0, 'the page opens on the MOCK modal and has no banner');
   check(await page.evaluate(() => { const r = document.querySelector('[data-testid="mode-modal"]').getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - innerWidth / 2) < 2 && r.left >= 0 && r.right <= innerWidth; }), 'the modal is centred and fits the viewport');
   await T('mode-modal-ok').click();
+  await T('version').click();
+  check((await T('release-notes').textContent()).includes('Version 0.1.0'), 'desktop Version opens the About dialog from the production bundle');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 600, height: 900 });
+  await T('menu-button').click();
+  await page.getByRole('button', { name: '0.1.0', exact: true }).click();
+  check((await T('release-notes').textContent()).includes('Version 0.1.0'), 'compact Version opens the About dialog from the production bundle');
+  await page.keyboard.press('Escape');
   check((await T('mode-modal').count()) === 0, 'Got it closes the modal');
   await page.reload();
   await T('canvas').waitFor();
@@ -89,6 +97,12 @@ try {
   check(/Step 3 of 6/.test(await T('step-counter').innerText()), 'Pause then Next moves one arrow at a time');
   await T('step-prev').click();
   check(/Step 2 of 6/.test(await T('step-counter').innerText()), 'Prev goes back');
+  await T('picker').selectOption('consent-mock');
+  await T('node-browser').waitFor();
+  check(/Step 0 of 6, not started/.test(await T('step-counter').innerText()) && await page.locator('.edge--now').count() === 0, 'opening a same-length diagram resets its walkthrough');
+  await page.screenshot({ path: path.join(shots, 'same-length-diagram-reset.png') });
+  await T('picker').selectOption('auth-code-pkce');
+  await T('node-client').waitFor();
   // Canonical half-speed pauses at the last edge rather than stepping beyond the run.
   await T('step-speed').selectOption('0.5'); await T('step-toggle').click();
   await sleep(1400);
@@ -192,7 +206,7 @@ try {
   check(all.length >= 35 && badOnes.length === 0, `all ${all.length} built-in diagrams show every box with no overlap${badOnes.length ? ": " + badOnes.join('; ') : ''}`);
   // Presenter mode: keys, bigger type, no edit or file controls, Esc exits, ?present=1 deep link.
   await page.goto(`${base}/?d=auth-code-pkce`); await T('presenter').waitFor();
-  await page.setViewportSize({ width: 900, height: 900 });
+  await page.setViewportSize({ width: 600, height: 900 });
   await T('menu-button').click();
   await T('menu-sheet').getByRole('button', { name: 'Reset', exact: true }).click();
   await T('menu-button').evaluate((el) => new Promise((resolve) => { const deadline = performance.now() + 2000; const verify = () => { if (el === document.activeElement) return resolve(true); if (performance.now() >= deadline) return resolve(false); requestAnimationFrame(verify); }; verify(); })).then((ok) => check(ok, 'Menu Reset returns focus to Menu'));

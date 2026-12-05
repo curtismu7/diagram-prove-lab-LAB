@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import fs from "node:fs";
+import packageInfo from "../../package.json";
 import { LARGE_HTML_BYTES, TEMPLATES, history as H, autoLayout, newDiagram, toHtml, toSvg, addEdge, addNode, captions, moveNode, removeEdge, removeNode, renameNode, resetLayout, setEdgeLabel, validateDiagram } from "@diagram-prove-lab/core";
 import * as api from "./api.js";
 import Canvas from "./Canvas.jsx";
@@ -25,8 +25,8 @@ const MODE_LINES = {
   hosted: "Hosted mock: sample data only, nothing leaves this server",
 };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-// Version for the TopMenu About button: read once from the lab root package.json (same source the server's /api/health uses).
-const LAB_VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version || null; } catch { return null; } })();
+// Bundle the lab version for the TopMenu About button instead of using Node fs in the browser.
+const LAB_VERSION = packageInfo.version || null;
 // The shared diagrams host serves each diagram at /<diagram-id>; the query form (/?d=<id>) still works.
 const diagramIdFromPath = () => {
   try { return decodeURIComponent(window.location.pathname.slice(import.meta.env.BASE_URL.length)).replace(/\/$/, "") || null; } catch { return null; }

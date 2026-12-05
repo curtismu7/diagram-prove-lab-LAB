@@ -6,9 +6,12 @@ const EMBED_SPEEDS = { slow: "0.5", normal: "1", fast: "2" };
 // Query-string compatibility belongs to the lab; the vendored controls keep their multiplier values.
 export const embedSpeed = (value) => EMBED_SPEEDS[value] || null;
 
-/** One canonical runnable hop per diagram edge. The hook resets whenever the edge content changes. */
+/** One canonical runnable hop per diagram edge. Edge content identifies a run,
+    so equivalent inline arrays survive local renders while different same-length
+    diagram edges still reset playback. Resetting the layout is the Reset button's
+    job, not an incidental render effect. */
 export function useDiagramStepper(edges = [], { initialSpeed = null, onReset = null } = {}) {
-  const hops = useMemo(() => edges.map((edge, index) => ({ n: index + 1, edge: edge.id, verdict: "allowed" })), [edges]);
+  const hops = useMemo(() => edges.map((edge, index) => ({ n: index + 1, edge, verdict: "allowed" })), [JSON.stringify(edges)]);
   const stepper = useRunStepper(hops, null, onReset);
   // StepperBar advertises Replay as soon as the last arrow renders. In the
   // interval before that run's pause timer commits, canonical toggle would
